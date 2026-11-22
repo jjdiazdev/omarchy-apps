@@ -12,6 +12,7 @@ prebuilt, so each machine compiles against its own libraries.
 | App | Folder | What it does |
 | --- | --- | --- |
 | Numpad Mouse (`numouse`) | [`numpad-mouse/`](numpad-mouse/) | Move the pointer, click, and scroll with the numeric keypad. Toggle with Super + KP_Divide. |
+| VozClip (`vozclip`) | [`vozclip/`](vozclip/) | Hold-to-talk voice dictation with Deepgram: hold Super + D, speak, and release; the text is typed where you were. English by default, Spanish selectable. |
 
 ## Quick start
 

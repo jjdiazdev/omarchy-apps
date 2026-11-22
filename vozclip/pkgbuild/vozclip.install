@@ -1,0 +1,15 @@
+post_install() {
+  echo ">> VozClip installed. Set it up as your user (not as root):"
+  echo ">>   vozclip key set     # your Deepgram API key"
+  echo ">>   vozclip setup       # dictation language, SUPER + D shortcut, autostart"
+  echo ">>   vozclip doctor      # check that everything is ready"
+}
+
+post_upgrade() {
+  echo ">> VozClip upgraded. Restart the background process: vozclip quit"
+  echo ">> Dictation language: vozclip language (change with: vozclip language es)"
+}
+
+pre_remove() {
+  echo ">> Before uninstalling you can remove the shortcut with: vozclip setup --remove"
+}

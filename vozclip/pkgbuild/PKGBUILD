@@ -1,0 +1,27 @@
+# Builds VozClip from this folder (no download of the source).
+#   cd pkgbuild && makepkg -fsi
+# Remove with: sudo pacman -R vozclip
+
+pkgname=vozclip
+pkgver=1.2.0
+pkgrel=1
+pkgdesc='Hold-to-talk voice dictation for Omarchy (Hyprland): hold SUPER + D, speak and release'
+arch=('x86_64')
+url='https://github.com/jjdiazdev/omarchy-apps'
+license=('MIT')
+depends=('webkit2gtk-4.1' 'gtk3' 'wl-clipboard' 'wtype' 'gnome-keyring' 'libnotify' 'pipewire-alsa' 'hyprland')
+makedepends=('rust' 'nodejs' 'npm' 'make')
+options=('!lto' '!debug')
+install=vozclip.install
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/.."
+  make build
+}
+
+package() {
+  cd "$startdir/.."
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

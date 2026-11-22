@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>VozClip Dictation</title>
+    <style>
+      /* voice band: the veil and bar colours come from the Omarchy theme
+         (event vozclip://overlay-theme); these are the VozClip defaults.
+         The overlay shows no text except errors. */
+      :root {
+        --veil: rgba(18, 26, 23, 0.72);
+        --text: #f1f5f3;
+        --text-2: #b5c2bc;
+        --danger: #e67e80;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: transparent;
+      }
+      body {
+        background: var(--veil);
+        color: var(--text);
+        font-family: system-ui, sans-serif;
+        user-select: none;
+      }
+      canvas {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        display: block;
+      }
+      #error {
+        position: fixed;
+        left: 0;
+        right: 0;
+        top: calc(44vh + 150px);
+        margin: 0 auto;
+        max-width: 38ch;
+        text-align: center;
+        font-size: 20px;
+        font-weight: 500;
+        color: var(--danger);
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="band" aria-hidden="true"></canvas>
+    <div id="error" role="alert" hidden></div>
+    <script type="module" src="/src/overlay/main.ts"></script>
+  </body>
+</html>

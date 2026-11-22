@@ -1,0 +1,55 @@
+[package]
+name = "vozclip"
+version = "1.2.0"
+description = "Hold-to-talk dictation for Omarchy (Hyprland): speak, release, the text is typed."
+license = "MIT"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[lib]
+name = "vozclip_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vozclip"
+path = "src/main.rs"
+
+[features]
+# Embed the built overlay (dist/) instead of the Vite dev server. `npm run
+# tauri dev` runs with --no-default-features to use the dev server.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+# Developer-only commands (`debug transcribe`). Never enabled in release builds.
+dev = []
+
+[build-dependencies]
+tauri-build = { version = "=2.7.4", features = [] }
+
+[dependencies]
+tauri = { version = "=2.12.5", features = [] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = "=1.0.154"
+clap = { version = "=4.6.9", features = ["derive"] }
+dirs = "=6.0.0"
+thiserror = "=2.0.21"
+uuid = { version = "=1.29.3", features = ["v4"] }
+cpal = "=0.18.2"
+reqwest = { version = "=0.12.28", default-features = false, features = ["rustls-tls", "json"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+log = { version = "=0.4.35", features = ["std"] }
+keyring-core = "=1.0.1"
+zbus-secret-service-keyring-store = { version = "=1.0.1", features = ["rt-tokio-crypto-rust"] }
+rpassword = "=7.5.5"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+hound = "=3.5.1"
+tempfile = "=3.27.0"
+wiremock = "=0.6.5"

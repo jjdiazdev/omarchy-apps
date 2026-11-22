@@ -1,0 +1,8 @@
+# Build output and packages are never committed.
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+pkgbuild/pkg/
+pkgbuild/src/
+pkgbuild/*.pkg.tar.*

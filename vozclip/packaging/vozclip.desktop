@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=VozClip
+GenericName=Voice dictation
+Comment=Hold SUPER + D, speak and release: the text is typed where you were
+Exec=vozclip daemon
+Icon=vozclip
+Terminal=false
+NoDisplay=true
+Categories=Utility;Accessibility;
+StartupWMClass=vozclip
