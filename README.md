@@ -13,6 +13,7 @@ prebuilt, so each machine compiles against its own libraries.
 | --- | --- | --- |
 | Numpad Mouse (`numouse`) | [`numpad-mouse/`](numpad-mouse/) | Move the pointer, click, and scroll with the numeric keypad. Toggle with Super + KP_Divide. |
 | VozClip (`vozclip`) | [`vozclip/`](vozclip/) | Hold-to-talk voice dictation with Deepgram: hold Super + D, speak, and release; the text is typed where you were. English by default, Spanish selectable. |
+| Keybindings | [`keybindings/`](keybindings/) | A collection of tested extra shortcuts, such as a plain terminal on Super + Return and two tmux shortcuts (new session / last session). Config only, no package. |
 
 ## Quick start
 
