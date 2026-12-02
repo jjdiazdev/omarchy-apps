@@ -16,12 +16,17 @@ numouse has no window. Toggling it shows one desktop notification:
 | 7 / 9 / 1 / 3 | Move diagonally |
 | 5 | Left click |
 | 5 twice quickly | Right click |
+| Hold 5 + a direction | Drag / select text (left button held until 5 is released) |
 | + | Scroll up (hold to repeat) |
 | Enter | Scroll down (hold to repeat) |
 
 - Holding a direction accelerates. Holding two keys (say 8 and 6) combines them.
 - A single 5 clicks 250 ms after the press, because it has to wait to rule out
   a double press.
+- To select text or drag, hold 5 and then move with any direction key. The left
+  button stays down while 5 is held, so you can change direction freely; it is
+  released when you let go of 5. Pressing 5 while already moving also starts a
+  drag.
 - The keys work with NumLock on or off.
 - While the mode is off, the keypad types digits as usual.
 

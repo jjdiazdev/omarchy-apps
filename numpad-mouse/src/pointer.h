@@ -1,6 +1,6 @@
 #pragma once
 
-// The controller only needs to move and click, so it talks to this interface.
+// The controller only needs to move, click, and drag, so it talks to this interface.
 // The daemon backs it with a Wayland virtual pointer and the tests with a fake
 // that records what it was asked to do.
 class Pointer
@@ -11,6 +11,9 @@ public:
     virtual ~Pointer() = default;
     virtual void move(double dx, double dy) = 0;
     virtual void click(Button button) = 0;
+    // Hold a button down until buttonUp, for dragging and selecting text.
+    virtual void buttonDown(Button button) = 0;
+    virtual void buttonUp(Button button) = 0;
     // One wheel notch per step; positive steps scroll down, like a wheel.
     virtual void scroll(int steps) = 0;
 };

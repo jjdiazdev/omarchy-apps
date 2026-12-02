@@ -100,12 +100,26 @@ void VirtualPointer::move(double dx, double dy)
 
 void VirtualPointer::click(Button button)
 {
+    buttonDown(button);
+    buttonUp(button);
+}
+
+void VirtualPointer::buttonDown(Button button)
+{
+    sendButton(button, WL_POINTER_BUTTON_STATE_PRESSED);
+}
+
+void VirtualPointer::buttonUp(Button button)
+{
+    sendButton(button, WL_POINTER_BUTTON_STATE_RELEASED);
+}
+
+void VirtualPointer::sendButton(Button button, uint32_t state)
+{
     if (!m_pointer)
         return;
     const uint32_t code = button == Left ? BTN_LEFT : BTN_RIGHT;
-    zwlr_virtual_pointer_v1_button(m_pointer, nowMs(), code, WL_POINTER_BUTTON_STATE_PRESSED);
-    zwlr_virtual_pointer_v1_frame(m_pointer);
-    zwlr_virtual_pointer_v1_button(m_pointer, nowMs(), code, WL_POINTER_BUTTON_STATE_RELEASED);
+    zwlr_virtual_pointer_v1_button(m_pointer, nowMs(), code, state);
     zwlr_virtual_pointer_v1_frame(m_pointer);
     flush();
 }

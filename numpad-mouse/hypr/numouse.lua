@@ -4,8 +4,8 @@
 -- from ~/.config/hypr/bindings.lua with require("hypr.numouse").
 --
 -- Super + KP_Divide or Super + Alt + T toggles the mode. While it is on, the
--- keypad digits drive the pointer, 5 clicks, + scrolls up and Enter scrolls
--- down. While it is off, the keypad types as usual.
+-- keypad digits drive the pointer, 5 clicks, holding 5 while moving drags or
+-- selects text, + scrolls up and Enter scrolls down. While it is off, the keypad types as usual.
 
 -- Start the background daemon with the session. A reload does not fire this
 -- again, so the daemon is never started twice.

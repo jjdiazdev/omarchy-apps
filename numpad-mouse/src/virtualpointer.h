@@ -28,6 +28,8 @@ public:
 
     void move(double dx, double dy) override;
     void click(Button button) override;
+    void buttonDown(Button button) override;
+    void buttonUp(Button button) override;
     void scroll(int steps) override;
 
     // Registry callbacks; public only so the C listener table can point at them.
@@ -39,6 +41,7 @@ signals:
 
 private:
     void flush();
+    void sendButton(Button button, uint32_t state);
 
     wl_display *m_display = nullptr;
     wl_registry *m_registry = nullptr;

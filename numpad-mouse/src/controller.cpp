@@ -57,6 +57,14 @@ void Controller::press(int key)
         return;
 
     if (key == 5) {
+        if (m_fiveHeld)
+            return; // A repeated press while already held.
+        m_fiveHeld = true;
+        // Pressing 5 while already moving grabs whatever is under the pointer.
+        if (!m_held.isEmpty()) {
+            startDrag();
+            return;
+        }
         if (m_click.isActive()) {
             m_click.stop();
             m_pointer->click(Pointer::Right);
@@ -83,6 +91,10 @@ void Controller::press(int key)
     if (m_held.isEmpty())
         m_heldFor.start();
     m_held.insert(key);
+    // Holding 5 and then moving drags: the button goes down before the
+    // pointer moves, so a selection starts where the pointer was.
+    if (m_fiveHeld && !m_dragging)
+        startDrag();
     if (!m_motion.isActive()) {
         tick(); // Move at once, so a quick tap still nudges the pointer.
         m_motion.start();
@@ -91,6 +103,12 @@ void Controller::press(int key)
 
 void Controller::release(int key)
 {
+    if (key == 5) {
+        m_fiveHeld = false;
+        if (m_dragging)
+            endDrag();
+        return;
+    }
     if ((key == ScrollUpKey && m_scrollStep < 0) || (key == ScrollDownKey && m_scrollStep > 0)) {
         m_scroll.stop();
         m_scrollStep = 0;
@@ -105,6 +123,24 @@ void Controller::releaseAll()
 {
     m_held.clear();
     m_motion.stop();
+    m_fiveHeld = false;
+    if (m_dragging)
+        endDrag();
+}
+
+void Controller::startDrag()
+{
+    // The pending single-5 click would land after the drag and undo the
+    // selection, so it is dropped.
+    m_click.stop();
+    m_pointer->buttonDown(Pointer::Left);
+    m_dragging = true;
+}
+
+void Controller::endDrag()
+{
+    m_pointer->buttonUp(Pointer::Left);
+    m_dragging = false;
 }
 
 QPointF Controller::keyVector(int key)

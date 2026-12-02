@@ -10,7 +10,8 @@
 
 // Turns numpad key presses into pointer motion and clicks. Keys are the digits
 // printed on the keypad: 8 is up, 2 down, 4 left, 6 right, the corners move
-// diagonally, and 5 clicks.
+// diagonally, and 5 clicks. Holding 5 together with a direction holds the left
+// button down while the pointer moves, to drag or select text.
 class Controller : public QObject
 {
     Q_OBJECT
@@ -50,6 +51,8 @@ public:
 private:
     void tick();
     void releaseAll();
+    void startDrag();
+    void endDrag();
 
     Pointer *m_pointer;
     Notifier *m_notifier;
@@ -59,5 +62,7 @@ private:
     QTimer m_click;
     QTimer m_scroll;
     int m_scrollStep = 0;
+    bool m_fiveHeld = false;
+    bool m_dragging = false;
     QElapsedTimer m_heldFor;
 };

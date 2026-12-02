@@ -10,10 +10,14 @@ public:
     void move(double dx, double dy) override { moves.append({dx, dy}); }
     void click(Button button) override { clicks.append(button); }
     void scroll(int steps) override { scrolls.append(steps); }
+    void buttonDown(Button button) override { downs.append(button); }
+    void buttonUp(Button button) override { ups.append(button); }
 
     QList<QPointF> moves;
     QList<Button> clicks;
     QList<int> scrolls;
+    QList<Button> downs;
+    QList<Button> ups;
 };
 
 class FakeNotifier : public Notifier
@@ -181,6 +185,73 @@ private slots:
         QCOMPARE(pointer.clicks, QList<Pointer::Button>({Pointer::Right}));
         QTest::qWait(Controller::DoubleClickMs + 50);
         QCOMPARE(pointer.clicks.size(), 1); // No stray left click afterwards.
+    }
+
+    void holdFiveThenMoveDrags()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        Controller controller(&pointer, &notifier);
+        controller.enable();
+
+        controller.press(5);
+        QVERIFY(pointer.downs.isEmpty()); // Nothing yet: could still be a click.
+        controller.press(6);
+        QCOMPARE(pointer.downs, QList<Pointer::Button>({Pointer::Left}));
+        QVERIFY(!pointer.moves.isEmpty());
+        QVERIFY(pointer.ups.isEmpty());
+
+        // Changing direction keeps the button down.
+        controller.release(6);
+        controller.press(2);
+        controller.release(2);
+        QVERIFY(pointer.ups.isEmpty());
+
+        controller.release(5);
+        QCOMPARE(pointer.ups, QList<Pointer::Button>({Pointer::Left}));
+        QTest::qWait(Controller::DoubleClickMs + 50);
+        QVERIFY(pointer.clicks.isEmpty()); // No click undoes the selection.
+        QCOMPARE(pointer.downs.size(), 1);
+    }
+
+    void moveThenFiveDrags()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        Controller controller(&pointer, &notifier);
+        controller.enable();
+
+        controller.press(6);
+        controller.press(5);
+        QCOMPARE(pointer.downs, QList<Pointer::Button>({Pointer::Left}));
+        controller.release(5);
+        QCOMPARE(pointer.ups, QList<Pointer::Button>({Pointer::Left}));
+        controller.release(6);
+        QTest::qWait(Controller::DoubleClickMs + 50);
+        QVERIFY(pointer.clicks.isEmpty());
+    }
+
+    void disableEndsDrag()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        Controller controller(&pointer, &notifier);
+        controller.enable();
+
+        controller.press(5);
+        controller.press(2);
+        controller.disable();
+        QCOMPARE(pointer.ups, QList<Pointer::Button>({Pointer::Left}));
+        const int count = pointer.moves.size();
+        QTest::qWait(Controller::TickMs * 5);
+        QCOMPARE(pointer.moves.size(), count);
+
+        // The next session starts clean: a lone 5 clicks again.
+        controller.enable();
+        controller.press(5);
+        controller.release(5);
+        QTRY_COMPARE_WITH_TIMEOUT(pointer.clicks.size(), 1, Controller::DoubleClickMs * 3);
+        QCOMPARE(pointer.downs.size(), 1);
     }
 
     void plusScrollsUpEnterScrollsDown()

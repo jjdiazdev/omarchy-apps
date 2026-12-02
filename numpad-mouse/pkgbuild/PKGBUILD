@@ -1,5 +1,5 @@
 pkgname=numouse
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='Drive the mouse pointer from the numeric keypad on Hyprland'
 arch=('x86_64' 'aarch64')
