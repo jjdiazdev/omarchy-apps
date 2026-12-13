@@ -9,6 +9,8 @@ HYPR_DIR="$HOME/.config/hypr"
 CONFIG_FILE="$HYPR_DIR/numouse.lua"
 BINDINGS_FILE="$HYPR_DIR/bindings.lua"
 REQUIRE_LINE='require("hypr.numouse")'
+SKILL_SRC="$APP_DIR/claude-skill/desktop-control"
+SKILL_DIR="$HOME/.claude/skills/desktop-control"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 fail() { printf '\033[1;31mError:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -21,10 +23,12 @@ command -v hyprctl >/dev/null || fail "hyprctl not found. Hyprland is required."
 [[ -f "$HYPR_DIR/hyprland.lua" ]] || fail "$HYPR_DIR/hyprland.lua not found. numouse needs Omarchy with the Lua Hyprland config (Hyprland 0.56 or newer). Update with: omarchy update"
 [[ -f "$BINDINGS_FILE" ]] || fail "$BINDINGS_FILE not found."
 
-# Warn when another binding already uses one of the toggle chords.
+# Warn when another binding already uses one of numouse's chords.
+# `omarchy menu keybindings --print` writes them as "SUPER ALT + T".
 if command -v omarchy >/dev/null; then
   taken=$(omarchy menu keybindings --print 2>/dev/null \
-    | grep -E '^(SUPER \+ KP_DIVIDE|SUPER \+ ALT \+ T) ' | grep -vi 'numpad mouse' || true)
+    | grep -iE '^(SUPER \+ KP_DIVIDE|SUPER ALT \+ T|SUPER ALT \+ A) ' \
+    | grep -viE 'numpad mouse|agent cursor control' || true)
   if [[ -n "$taken" ]]; then
     printf '\033[1;33mWarning:\033[0m these shortcuts are already in use and will be shared:\n%s\n' "$taken"
     printf 'Edit %s after installing to pick other keys.\n' "$CONFIG_FILE"
@@ -50,12 +54,29 @@ fi
 say "Installing $CONFIG_FILE"
 install -Dm644 "$APP_DIR/hypr/numouse.lua" "$CONFIG_FILE"
 
+# Older setups started the daemon from autostart.lua or kept an inline copy of
+# the bindings; together with numouse.lua that starts several daemons and binds
+# every key twice.
+leftovers=$(grep -nE 'numouse (daemon|press)' "$HYPR_DIR/autostart.lua" "$BINDINGS_FILE" 2>/dev/null || true)
+if [[ -n "$leftovers" ]]; then
+  printf '\033[1;33mWarning:\033[0m numouse is also set up outside numouse.lua. Remove these lines so it runs once:\n%s\n' "$leftovers"
+fi
+
 if grep -qF "$REQUIRE_LINE" "$BINDINGS_FILE"; then
   say "$BINDINGS_FILE already loads numouse"
 else
   say "Adding $REQUIRE_LINE to $BINDINGS_FILE"
   printf '\n-- Numpad mouse: see ~/.config/hypr/numouse.lua\n%s\n' "$REQUIRE_LINE" >> "$BINDINGS_FILE"
 fi
+
+# --- Claude Code skill -------------------------------------------------------
+
+say "Installing the Claude Code skill /desktop-control in $SKILL_DIR"
+install -Dm644 "$SKILL_SRC/SKILL.md" "$SKILL_DIR/SKILL.md"
+install -Dm755 "$SKILL_SRC/scripts/dc" "$SKILL_DIR/scripts/dc"
+for tool in grim wtype jq; do
+  command -v "$tool" >/dev/null || printf '\033[1;33mWarning:\033[0m /desktop-control needs %s (sudo pacman -S %s)\n' "$tool" "$tool"
+done
 
 # --- Start ------------------------------------------------------------------
 
@@ -80,3 +101,4 @@ else
 fi
 
 say "Done. Press Super + KP_Divide (or Super + Alt + T) to toggle the numpad mouse."
+say "Agent mode: numouse agent enable|disable. Super + Alt + A stops it. In Claude Code: /desktop-control <instruction>."

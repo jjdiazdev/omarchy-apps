@@ -1,6 +1,7 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include "agentcontroller.h"
 #include "controller.h"
 #include "server.h"
 
@@ -8,12 +9,14 @@ class FakePointer : public Pointer
 {
 public:
     void move(double dx, double dy) override { moves.append({dx, dy}); }
+    void moveTo(double x, double y) override { jumps.append({x, y}); }
     void click(Button button) override { clicks.append(button); }
     void scroll(int steps) override { scrolls.append(steps); }
     void buttonDown(Button button) override { downs.append(button); }
     void buttonUp(Button button) override { ups.append(button); }
 
     QList<QPointF> moves;
+    QList<QPointF> jumps;
     QList<Button> clicks;
     QList<int> scrolls;
     QList<Button> downs;
@@ -309,19 +312,187 @@ private slots:
         FakeNotifier notifier;
         Controller controller(&pointer, &notifier);
 
-        QCOMPARE(Server::handle(&controller, "status"), QByteArray("inactive\n"));
-        QCOMPARE(Server::handle(&controller, "toggle"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "press 6"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "release 6"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "press add"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "release add"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "press enter"), QByteArray("active\n"));
-        QCOMPARE(Server::handle(&controller, "release enter"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "status"), QByteArray("inactive\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "toggle"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "press 6"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "release 6"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "press add"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "release add"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "press enter"), QByteArray("active\n"));
+        QCOMPARE(Server::handle(&controller, nullptr, "release enter"), QByteArray("active\n"));
         QCOMPARE(pointer.scrolls, QList<int>({-1, 1}));
-        QVERIFY(Server::handle(&controller, "press 0").startsWith("error"));
-        QVERIFY(Server::handle(&controller, "press x").startsWith("error"));
-        QVERIFY(Server::handle(&controller, "jump").startsWith("error"));
-        QCOMPARE(Server::handle(&controller, "disable"), QByteArray("inactive\n"));
+        QVERIFY(Server::handle(&controller, nullptr, "press 0").startsWith("error"));
+        QVERIFY(Server::handle(&controller, nullptr, "press x").startsWith("error"));
+        QVERIFY(Server::handle(&controller, nullptr, "jump").startsWith("error"));
+        QCOMPARE(Server::handle(&controller, nullptr, "disable"), QByteArray("inactive\n"));
+    }
+
+    // --- Agent mode ---------------------------------------------------------
+
+    void agentRefusesWhileOff()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+
+        QVERIFY(!agent.moveTo(10, 10).isEmpty());
+        QVERIFY(!agent.click(Pointer::Left).isEmpty());
+        QVERIFY(!agent.drag(0, 0, 5, 5).isEmpty());
+        QVERIFY(!agent.scroll(2).isEmpty());
+        QVERIFY(pointer.jumps.isEmpty());
+        QVERIFY(pointer.clicks.isEmpty());
+        QVERIFY(pointer.downs.isEmpty());
+        QVERIFY(pointer.scrolls.isEmpty());
+    }
+
+    void agentEnableNotifiesOnce()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+
+        agent.enable();
+        agent.enable();
+        QVERIFY(agent.isEnabled());
+        agent.disable();
+        agent.disable();
+        QVERIFY(!agent.isEnabled());
+        QCOMPARE(notifier.messages.size(), 2);
+    }
+
+    void agentActionsReachThePointer()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+        agent.enable();
+
+        QVERIFY(agent.moveTo(960, 540).isEmpty());
+        QCOMPARE(pointer.jumps, QList<QPointF>({{960, 540}}));
+
+        QVERIFY(agent.moveBy(-5, 7).isEmpty());
+        QCOMPARE(pointer.moves, QList<QPointF>({{-5, 7}}));
+
+        QVERIFY(agent.clickAt(Pointer::Middle, 100, 200).isEmpty());
+        QCOMPARE(pointer.jumps.last(), QPointF(100, 200));
+        QCOMPARE(pointer.clicks, QList<Pointer::Button>({Pointer::Middle}));
+
+        QVERIFY(agent.doubleClickAt(30, 40).isEmpty());
+        QCOMPARE(pointer.jumps.last(), QPointF(30, 40));
+        QCOMPARE(pointer.clicks.mid(1), QList<Pointer::Button>({Pointer::Left, Pointer::Left}));
+
+        QVERIFY(agent.scroll(-3).isEmpty());
+        QCOMPARE(pointer.scrolls, QList<int>({-1, -1, -1}));
+        QVERIFY(!agent.scroll(0).isEmpty());
+    }
+
+    void agentDragPressesMovesAndReleases()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+        agent.enable();
+
+        QVERIFY(agent.drag(10, 20, 110, 220).isEmpty());
+        QCOMPARE(pointer.downs, QList<Pointer::Button>({Pointer::Left}));
+        QCOMPARE(pointer.ups, QList<Pointer::Button>({Pointer::Left}));
+        QCOMPARE(pointer.jumps.first(), QPointF(10, 20));
+        QCOMPARE(pointer.jumps.last(), QPointF(110, 220));
+        QCOMPARE(pointer.jumps.size(), AgentController::DragSteps + 1);
+    }
+
+    void agentDisableReleasesHeldButtons()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+        agent.enable();
+
+        QVERIFY(agent.buttonDown(Pointer::Left).isEmpty());
+        QVERIFY(agent.buttonDown(Pointer::Left).isEmpty()); // Not pressed twice.
+        QCOMPARE(pointer.downs.size(), 1);
+        agent.disable();
+        QCOMPARE(pointer.ups, QList<Pointer::Button>({Pointer::Left}));
+    }
+
+    void agentTurnsOffWhenIdle()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+        agent.setIdleTimeout(80);
+        agent.enable();
+
+        QTest::qWait(50);
+        QVERIFY(agent.moveTo(1, 1).isEmpty()); // A command restarts the timer.
+        QTest::qWait(50);
+        QVERIFY(agent.isEnabled());
+        QTRY_VERIFY_WITH_TIMEOUT(!agent.isEnabled(), 500);
+    }
+
+    void agentIsIndependentOfKeypadMode()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        Controller controller(&pointer, &notifier);
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+
+        agent.enable();
+        QVERIFY(!controller.isActive());
+        QVERIFY(agent.click(Pointer::Left).isEmpty()); // Works with the keypad mode off.
+        controller.press(6);
+        QVERIFY(pointer.moves.isEmpty()); // The keypad stays off.
+    }
+
+    void serverParsesAgentCommands()
+    {
+        FakePointer pointer;
+        FakeNotifier notifier;
+        Controller controller(&pointer, &notifier);
+        AgentController agent(&pointer, &notifier);
+        agent.setDelaysEnabled(false);
+        agent.setCursorQuery([] { return QStringLiteral("12 34"); });
+        auto run = [&](const char *line) { return Server::handle(&controller, &agent, line); };
+
+        QCOMPARE(run("agent status"), QByteArray("agent off\n"));
+        QVERIFY(run("click").startsWith("error: agent mode is off"));
+        QCOMPARE(run("agent enable"), QByteArray("agent on\n"));
+
+        QCOMPARE(run("move-to 960 540"), QByteArray("ok\n"));
+        QCOMPARE(run("move-by -3 4.5"), QByteArray("ok\n"));
+        QCOMPARE(run("click"), QByteArray("ok\n"));
+        QCOMPARE(run("click right"), QByteArray("ok\n"));
+        QCOMPARE(run("click 100 200"), QByteArray("ok\n"));
+        QCOMPARE(run("click middle 5 6"), QByteArray("ok\n"));
+        QCOMPARE(run("double-click"), QByteArray("ok\n"));
+        QCOMPARE(run("double-click 7 8"), QByteArray("ok\n"));
+        QCOMPARE(run("down"), QByteArray("ok\n"));
+        QCOMPARE(run("up left"), QByteArray("ok\n"));
+        QCOMPARE(run("drag 0 0 10 10"), QByteArray("ok\n"));
+        QCOMPARE(run("drag 0 0 10 10 right"), QByteArray("ok\n"));
+        QCOMPARE(run("scroll 2"), QByteArray("ok\n"));
+        QCOMPARE(run("where"), QByteArray("12 34\n"));
+
+        QCOMPARE(pointer.moves, QList<QPointF>({{-3, 4.5}}));
+        QCOMPARE(pointer.clicks.mid(0, 4), QList<Pointer::Button>({Pointer::Left, Pointer::Right, Pointer::Left, Pointer::Middle}));
+        QCOMPARE(pointer.ups.mid(1), QList<Pointer::Button>({Pointer::Left, Pointer::Right}));
+
+        QVERIFY(run("move-to 1").startsWith("error: usage"));
+        QVERIFY(run("move-to a b").startsWith("error: usage"));
+        QVERIFY(run("click sideways").startsWith("error: usage"));
+        QVERIFY(run("click right 5").startsWith("error: usage"));
+        QVERIFY(run("drag 1 2 3").startsWith("error: usage"));
+        QVERIFY(run("scroll x").startsWith("error: usage"));
+        QVERIFY(run("agent dance").startsWith("error: usage"));
+
+        QCOMPARE(run("agent disable"), QByteArray("agent off\n"));
+        QVERIFY(Server::handle(&controller, nullptr, "click").startsWith("error: agent commands are not available"));
     }
 };
 

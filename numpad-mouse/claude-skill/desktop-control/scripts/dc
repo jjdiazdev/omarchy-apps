@@ -1,0 +1,235 @@
+#!/usr/bin/env bash
+# dc — desktop control helper for AI agents on Omarchy / Hyprland.
+#
+# Screenshots come from grim, scaled to SHOT_WIDTH pixels wide. Every pointer
+# command takes coordinates in THAT screenshot space and converts them to real
+# layout pixels, so the agent can use the numbers it reads off the image.
+# The pointer is driven by "$NUMOUSE" agent mode; the keyboard by wtype.
+set -euo pipefail
+
+NUMOUSE="${DC_NUMOUSE:-numouse}"
+SHOT_WIDTH="${DC_SHOT_WIDTH:-1280}"
+STATE="${XDG_RUNTIME_DIR:-/tmp}/desktop-control"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+
+die() { echo "dc: $*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "missing '$1' ($2)"; }
+
+# Layout box of all monitors in logical pixels: "minx miny width height".
+layout() {
+  hyprctl monitors -j | jq -r '
+    [ .[] | (if (.transform % 2) == 1 then {w: (.height / .scale), h: (.width / .scale)}
+             else {w: (.width / .scale), h: (.height / .scale)} end) as $s
+          | {x0: .x, y0: .y, x1: (.x + $s.w), y1: (.y + $s.h)} ]
+    | "\(map(.x0) | min) \(map(.y0) | min) \((map(.x1) | max) - (map(.x0) | min)) \((map(.y1) | max) - (map(.y0) | min))"'
+}
+
+# Scale factor of the last screenshot (real px = shot px / factor + offset).
+load_scale() {
+  [[ -f "$STATE/scale" ]] || die "no screenshot yet: run 'dc shot' first"
+  read -r FACTOR OFFX OFFY < "$STATE/scale"
+}
+
+# Shot coordinates -> real layout coordinates, rounded. Sets RX and RY.
+# Runs in the current shell (not a subshell) so a missing screenshot aborts.
+to_real() {
+  load_scale
+  read -r RX RY < <(awk -v x="$1" -v y="$2" -v f="$FACTOR" -v ox="$OFFX" -v oy="$OFFY" \
+    'BEGIN { printf "%d %d\n", x / f + ox + 0.5, y / f + oy + 0.5 }')
+}
+
+# Refuse to act on a locked or screensaver-covered screen.
+check_unlocked() {
+  if pgrep -x hyprlock >/dev/null; then die "the screen is locked (hyprlock); ask the user to unlock it"; fi
+  local cls
+  cls=$(hyprctl activewindow -j 2>/dev/null | jq -r '.class // empty')
+  if [[ "$cls" == *screensaver* ]]; then die "the screensaver is active; ask the user to dismiss it"; fi
+}
+
+num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
+
+nm() { "$NUMOUSE" "$@" || die "numouse $* failed"; }
+
+usage() {
+  cat <<'EOF'
+dc — desktop control (coordinates are in the space of the LAST `dc shot`)
+
+Session
+  dc start                     enable "$NUMOUSE" agent mode (shows a notification)
+  dc stop                      disable agent mode (always run at the end)
+  dc status                    agent mode, cursor, screen layout, active window
+
+Seeing
+  dc shot                      full screenshot → prints path and size
+  dc zoom X Y W H              full-resolution crop of a region (for small text)
+  dc windows                   list windows: class, title, workspace, position
+  dc active                    the focused window
+
+Pointer (shot coordinates)
+  dc move X Y
+  dc click X Y [left|right|middle]
+  dc dclick X Y                double click
+  dc drag X1 Y1 X2 Y2
+  dc scroll N [X Y]            N notches, positive = down; optional point first
+  dc where                     cursor position in shot coordinates
+
+Keyboard
+  dc type "text"               type literal text
+  dc key KEY                   e.g. Return, Tab, Escape, ctrl+s, ctrl+shift+t, alt+F4
+
+Apps
+  dc focus PATTERN             focus a window: class:REGEX, title:REGEX or a class
+  dc launch COMMAND...         start an app and wait for its window (max 20 s)
+  dc wait [MS]                 pause (default 500 ms)
+EOF
+}
+
+cmd="${1:-help}"; shift || true
+
+case "$cmd" in
+  start)
+    need "$NUMOUSE" "install numouse 0.4.0+"
+    out=$("$NUMOUSE" agent enable) || die "numouse daemon not running (setsid -f numouse daemon)"
+    echo "$out"
+    ;;
+  stop)
+    "$NUMOUSE" agent disable 2>/dev/null || true
+    ;;
+  status)
+    if pgrep -x hyprlock >/dev/null; then echo "screen: LOCKED"; else echo "screen: unlocked"; fi
+    echo "agent: $("$NUMOUSE" agent status 2>/dev/null || echo 'daemon not running')"
+    echo "cursor (real px): $("$NUMOUSE" where 2>/dev/null || hyprctl cursorpos)"
+    echo "layout (x y w h): $(layout)"
+    hyprctl activewindow -j | jq -r '"active: \(.class) — \(.title)"'
+    ;;
+  shot)
+    need grim "pacman -S grim"
+    read -r LX LY LW LH < <(layout)
+    factor=$(awk -v w="$SHOT_WIDTH" -v lw="$LW" 'BEGIN { f = w / lw; if (f > 1) f = 1; printf "%.6f", f }')
+    n=$(( $(cat "$STATE/count" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$STATE/count"
+    file="$STATE/shot-$n.png"
+    grim -s "$factor" -g "$LX,$LY ${LW}x${LH}" "$file"
+    echo "$factor $LX $LY" > "$STATE/scale"
+    sw=$(awk -v w="$LW" -v f="$factor" 'BEGIN { printf "%d", w * f + 0.5 }')
+    sh=$(awk -v h="$LH" -v f="$factor" 'BEGIN { printf "%d", h * f + 0.5 }')
+    echo "$file"
+    echo "size ${sw}x${sh} (use these coordinates for pointer commands)"
+    ;;
+  zoom)
+    [[ $# -eq 4 ]] || die "usage: dc zoom X Y W H"
+    for v in "$@"; do num "$v"; done
+    load_scale
+    to_real "$1" "$2"; rx=$RX; ry=$RY
+    rw=$(awk -v w="$3" -v f="$FACTOR" 'BEGIN { printf "%d", w / f + 0.5 }')
+    rh=$(awk -v h="$4" -v f="$FACTOR" 'BEGIN { printf "%d", h / f + 0.5 }')
+    n=$(( $(cat "$STATE/count" 2>/dev/null || echo 0) + 1 ))
+    echo "$n" > "$STATE/count"
+    file="$STATE/zoom-$n.png"
+    grim -g "$rx,$ry ${rw}x${rh}" "$file"
+    echo "$file"
+    echo "zoom of shot region ($1,$2 ${3}x${4}) at full resolution ${rw}x${rh}; 1 zoom px = $(awk -v f="$FACTOR" 'BEGIN{printf "%.3f", f}') shot px"
+    ;;
+  windows)
+    hyprctl clients -j | jq -r '.[] | "\(.class)\t\(.title)\tws:\(.workspace.name)\tat:\(.at[0]),\(.at[1])\tsize:\(.size[0])x\(.size[1])\(if .focusHistoryID == 0 then "\t[focused]" else "" end)"'
+    ;;
+  active)
+    hyprctl activewindow -j | jq -r '"\(.class)\t\(.title)\tws:\(.workspace.name)\tat:\(.at[0]),\(.at[1])\tsize:\(.size[0])x\(.size[1])"'
+    ;;
+  move)
+    [[ $# -eq 2 ]] || die "usage: dc move X Y"; num "$1"; num "$2"
+    check_unlocked; to_real "$1" "$2"
+    nm move-to "$RX" "$RY" >/dev/null
+    ;;
+  click)
+    [[ $# -ge 2 && $# -le 3 ]] || die "usage: dc click X Y [left|right|middle]"; num "$1"; num "$2"
+    check_unlocked; to_real "$1" "$2"
+    nm click "${3:-left}" "$RX" "$RY" >/dev/null
+    ;;
+  dclick)
+    [[ $# -eq 2 ]] || die "usage: dc dclick X Y"; num "$1"; num "$2"
+    check_unlocked; to_real "$1" "$2"
+    nm double-click "$RX" "$RY" >/dev/null
+    ;;
+  drag)
+    [[ $# -eq 4 ]] || die "usage: dc drag X1 Y1 X2 Y2"; for v in "$@"; do num "$v"; done
+    check_unlocked; to_real "$1" "$2"; x1=$RX; y1=$RY; to_real "$3" "$4"
+    nm drag "$x1" "$y1" "$RX" "$RY" >/dev/null
+    ;;
+  scroll)
+    [[ $# -eq 1 || $# -eq 3 ]] || die "usage: dc scroll N [X Y]"; num "$1"
+    check_unlocked
+    if [[ $# -eq 3 ]]; then num "$2"; num "$3"; to_real "$2" "$3"; nm move-to "$RX" "$RY" >/dev/null; sleep 0.05; fi
+    nm scroll "$1" >/dev/null
+    ;;
+  where)
+    load_scale
+    read -r cx cy < <("$NUMOUSE" where)
+    awk -v x="$cx" -v y="$cy" -v f="$FACTOR" -v ox="$OFFX" -v oy="$OFFY" \
+      'BEGIN { printf "%d %d (shot)  —  %d %d (real)\n", (x - ox) * f + 0.5, (y - oy) * f + 0.5, x, y }'
+    ;;
+  type)
+    need wtype "pacman -S wtype"
+    [[ $# -ge 1 ]] || die "usage: dc type \"text\""
+    check_unlocked
+    wtype -- "$*"
+    ;;
+  key)
+    need wtype "pacman -S wtype"
+    [[ $# -eq 1 ]] || die "usage: dc key KEY (e.g. ctrl+s, Return)"
+    check_unlocked
+    IFS='+' read -r -a parts <<< "$1"
+    key="${parts[-1]}"
+    mods=("${parts[@]:0:${#parts[@]}-1}")
+    args=()
+    for m in "${mods[@]}"; do
+      case "${m,,}" in
+        ctrl|control) m=ctrl ;; shift) m=shift ;; alt) m=alt ;;
+        super|win|logo|meta) m=logo ;; altgr) m=altgr ;;
+        *) die "unknown modifier: $m" ;;
+      esac
+      args+=(-M "$m")
+    done
+    args+=(-k "$key")
+    for (( i=${#mods[@]}-1; i>=0; i-- )); do
+      m="${mods[$i],,}"
+      case "$m" in control) m=ctrl ;; super|win|meta) m=logo ;; esac
+      args+=(-m "$m")
+    done
+    wtype "${args[@]}"
+    ;;
+  focus)
+    [[ $# -ge 1 ]] || die "usage: dc focus class:REGEX | title:REGEX | CLASS"
+    target="$*"
+    [[ "$target" == *:* ]] || target="class:$target"
+    hyprctl dispatch focuswindow "$target" | grep -qx ok || die "no window matches $target"
+    sleep 0.3
+    hyprctl activewindow -j | jq -r '"focused: \(.class) — \(.title)"'
+    ;;
+  launch)
+    [[ $# -ge 1 ]] || die "usage: dc launch COMMAND..."
+    before=$(hyprctl clients -j | jq -r '[.[].address] | sort | join(",")')
+    hyprctl dispatch exec "$*" >/dev/null
+    for _ in $(seq 1 40); do
+      sleep 0.5
+      now=$(hyprctl clients -j | jq -r '[.[].address] | sort | join(",")')
+      if [[ "$now" != "$before" ]]; then
+        sleep 1 # let the window finish drawing
+        hyprctl activewindow -j | jq -r '"launched: \(.class) — \(.title)"'
+        exit 0
+      fi
+    done
+    die "no new window after 20 s (the app may already be open: try 'dc focus')"
+    ;;
+  wait)
+    ms="${1:-500}"; num "$ms"
+    sleep "$(awk -v m="$ms" 'BEGIN { printf "%.3f", m / 1000 }')"
+    ;;
+  help|-h|--help)
+    usage
+    ;;
+  *)
+    usage >&2; exit 1
+    ;;
+esac

@@ -27,6 +27,7 @@ public:
     QString error() const { return m_error; }
 
     void move(double dx, double dy) override;
+    void moveTo(double x, double y) override;
     void click(Button button) override;
     void buttonDown(Button button) override;
     void buttonUp(Button button) override;

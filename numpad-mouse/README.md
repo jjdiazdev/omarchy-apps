@@ -30,6 +30,65 @@ numouse has no window. Toggling it shows one desktop notification:
 - The keys work with NumLock on or off.
 - While the mode is off, the keypad types digits as usual.
 
+## Agent mode (scripts and AI agents)
+
+Since 0.4.0, numouse also takes precise commands from scripts and AI agents:
+jump to a point, click, double click, drag, scroll. It uses the same virtual
+pointer, so it needs no root either.
+
+```bash
+numouse agent enable           # required first; shows a notification
+numouse click 960 540          # left click at a point (global layout pixels)
+numouse click right 400 300
+numouse double-click 120 80
+numouse drag 100 100 400 300   # press, move in steps, release
+numouse scroll 3               # 3 notches down (negative = up)
+numouse move-to 10 10
+numouse move-by -20 0
+numouse down left              # hold a button …
+numouse up left                # … and release it
+numouse where                  # prints "X Y"
+numouse agent disable
+```
+
+Safety:
+
+- Agent mode is **off** by default. Every agent action is refused until
+  `numouse agent enable`, and `numouse agent status` says which state it is in.
+- **Super + Alt + A** turns it off at once, from anywhere.
+- It turns itself off after **10 minutes** without agent commands.
+- Turning it off releases any button an agent left held down.
+- It is independent of the keypad mode: one can be on while the other is off.
+
+Coordinates are global layout pixels, the same numbers `hyprctl cursorpos`
+prints; with several monitors they span the whole layout.
+
+### Claude Code skill: `/desktop-control`
+
+`install.sh` also installs a Claude Code skill in
+`~/.claude/skills/desktop-control/`. In any Claude Code session:
+
+```
+/desktop-control open OrcaSlicer and set the filament to Generic PETG
+```
+
+Claude then works in a loop: screenshot (`grim`) → decide → one action
+(numouse agent mode, `wtype` for keys) → screenshot to verify, and finishes
+with a report of what changed. It turns agent mode on at the start and off at
+the end, refuses to act on a locked screen or the screensaver, and asks before
+anything destructive or before typing sensitive data.
+
+The skill's helper, `dc`, is usable by hand too; its pointer commands take
+coordinates in the space of the last screenshot (1280 px wide by default):
+
+```bash
+DC=~/.claude/skills/desktop-control/scripts/dc
+$DC start; $DC shot; $DC click 640 360; $DC key ctrl+s; $DC stop
+$DC help
+```
+
+It needs `grim`, `wtype`, and `jq` (Omarchy ships them).
+
 ## Requirements
 
 - Omarchy with the Lua Hyprland config (Hyprland 0.56 or newer). Check that
@@ -116,6 +175,8 @@ line, reloads Hyprland, and removes the package.
 | The shortcut does nothing | Run `hyprctl configerrors`, and check `grep numouse ~/.config/hypr/bindings.lua`. |
 | Mode seems inverted after `hyprctl reload` | Reloading resets the shortcut's state while the daemon keeps its own. Press the shortcut twice. |
 | `numouse status` | Prints `active` or `inactive`. |
+| `error: agent mode is off` | Run `numouse agent enable`. Super + Alt + A or 10 idle minutes turn it off. |
+| Two `numouse daemon` processes | Remove `numouse daemon` from `~/.config/hypr/autostart.lua` and any inline numouse bindings from `bindings.lua`; `install.sh` warns about them. |
 
 ## How it works
 
@@ -135,7 +196,15 @@ numouse enable | disable
 numouse press <key>       a keypad key went down (1-9, add, enter)
 numouse release <key>     a keypad key went up
 numouse status            print active or inactive
+numouse agent enable | disable | status
+numouse move-to X Y | move-by DX DY
+numouse click [left|right|middle] [X Y] | double-click [X Y]
+numouse down [button] | up [button] | drag X1 Y1 X2 Y2 [button]
+numouse scroll N | where
 ```
+
+Only one daemon runs per session: a second `numouse daemon` sees the lock in
+`$XDG_RUNTIME_DIR/numouse.lock` and exits.
 
 ## Development
 
@@ -154,6 +223,7 @@ numouse.pro                 qmake project
 src/                        daemon, client, virtual pointer, controller
 protocol/                   wlr virtual pointer protocol XML
 tests/                      Qt Test suite
+claude-skill/               Claude Code skill /desktop-control (SKILL.md, scripts/dc)
 pkgbuild/                   Arch package (PKGBUILD, icon)
 bin/                        build, test, and install scripts
 ```

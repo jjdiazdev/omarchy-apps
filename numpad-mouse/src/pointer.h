@@ -1,15 +1,18 @@
 #pragma once
 
-// The controller only needs to move, click, and drag, so it talks to this interface.
+// The controllers only need to move, click, and drag, so they talk to this interface.
 // The daemon backs it with a Wayland virtual pointer and the tests with a fake
 // that records what it was asked to do.
 class Pointer
 {
 public:
-    enum Button { Left, Right };
+    enum Button { Left, Right, Middle };
 
     virtual ~Pointer() = default;
     virtual void move(double dx, double dy) = 0;
+    // Jump to a point in global layout coordinates (logical pixels, the same
+    // numbers `hyprctl cursorpos` prints).
+    virtual void moveTo(double x, double y) = 0;
     virtual void click(Button button) = 0;
     // Hold a button down until buttonUp, for dragging and selecting text.
     virtual void buttonDown(Button button) = 0;

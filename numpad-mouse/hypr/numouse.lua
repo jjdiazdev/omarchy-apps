@@ -6,6 +6,7 @@
 -- Super + KP_Divide or Super + Alt + T toggles the mode. While it is on, the
 -- keypad digits drive the pointer, 5 clicks, holding 5 while moving drags or
 -- selects text, + scrolls up and Enter scrolls down. While it is off, the keypad types as usual.
+-- Super + Alt + A turns off agent mode (`numouse agent ...`).
 
 -- Start the background daemon with the session. A reload does not fire this
 -- again, so the daemon is never started twice.
@@ -62,3 +63,9 @@ do
   o.bind("SUPER + KP_Divide", "Toggle numpad mouse", toggle)
   o.bind("SUPER + ALT + T", "Toggle numpad mouse", toggle)
 end
+
+-- Emergency stop for agent mode: takes cursor control away from scripts and
+-- AI agents at once (they must run `numouse agent enable` again).
+o.bind("SUPER + ALT + A", "Stop agent cursor control", function()
+  hl.exec_cmd("numouse agent disable")
+end)

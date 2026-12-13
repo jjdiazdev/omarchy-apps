@@ -7,6 +7,7 @@ TARGET = numouse
 TEMPLATE = app
 
 HEADERS += \
+    src/agentcontroller.h \
     src/controller.h \
     src/notifysend.h \
     src/pointer.h \
@@ -15,6 +16,7 @@ HEADERS += \
 
 SOURCES += \
     src/main.cpp \
+    src/agentcontroller.cpp \
     src/controller.cpp \
     src/notifysend.cpp \
     src/server.cpp \

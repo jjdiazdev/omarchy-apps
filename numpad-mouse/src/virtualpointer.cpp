@@ -1,7 +1,13 @@
 #include "virtualpointer.h"
 
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QRectF>
 #include <QSocketNotifier>
 #include <cerrno>
+#include <utility>
 #include <cstring>
 #include <ctime>
 #include <linux/input-event-codes.h>
@@ -98,6 +104,47 @@ void VirtualPointer::move(double dx, double dy)
     flush();
 }
 
+namespace {
+
+// The box around every monitor in logical pixels. Absolute motion is
+// expressed as a fraction of it, so it must match the compositor's layout.
+QRectF layoutBox()
+{
+    QProcess hyprctl;
+    hyprctl.start(QStringLiteral("hyprctl"), {QStringLiteral("monitors"), QStringLiteral("-j")});
+    if (!hyprctl.waitForFinished(2000))
+        return {};
+    QRectF box;
+    const QJsonArray monitors = QJsonDocument::fromJson(hyprctl.readAllStandardOutput()).array();
+    for (const QJsonValue &value : monitors) {
+        const QJsonObject m = value.toObject();
+        const double scale = m.value("scale").toDouble(1.0);
+        double w = m.value("width").toDouble() / (scale > 0 ? scale : 1.0);
+        double h = m.value("height").toDouble() / (scale > 0 ? scale : 1.0);
+        if (m.value("transform").toInt() % 2 == 1)
+            std::swap(w, h); // Rotated by 90 or 270 degrees.
+        box |= QRectF(m.value("x").toDouble(), m.value("y").toDouble(), w, h);
+    }
+    return box;
+}
+
+} // namespace
+
+void VirtualPointer::moveTo(double x, double y)
+{
+    if (!m_pointer)
+        return;
+    const QRectF box = layoutBox();
+    if (box.isEmpty())
+        return;
+    const double px = qBound(0.0, x - box.left(), box.width() - 1);
+    const double py = qBound(0.0, y - box.top(), box.height() - 1);
+    zwlr_virtual_pointer_v1_motion_absolute(m_pointer, nowMs(), uint32_t(qRound(px)), uint32_t(qRound(py)),
+                                            uint32_t(qRound(box.width())), uint32_t(qRound(box.height())));
+    zwlr_virtual_pointer_v1_frame(m_pointer);
+    flush();
+}
+
 void VirtualPointer::click(Button button)
 {
     buttonDown(button);
@@ -118,7 +165,7 @@ void VirtualPointer::sendButton(Button button, uint32_t state)
 {
     if (!m_pointer)
         return;
-    const uint32_t code = button == Left ? BTN_LEFT : BTN_RIGHT;
+    const uint32_t code = button == Left ? BTN_LEFT : button == Right ? BTN_RIGHT : BTN_MIDDLE;
     zwlr_virtual_pointer_v1_button(m_pointer, nowMs(), code, state);
     zwlr_virtual_pointer_v1_frame(m_pointer);
     flush();

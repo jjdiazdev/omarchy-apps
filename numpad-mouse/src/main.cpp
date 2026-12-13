@@ -1,8 +1,11 @@
 #include <QCoreApplication>
 #include <QLocalSocket>
+#include <QFileInfo>
+#include <QLockFile>
 #include <cstdio>
 #include <cstring>
 
+#include "agentcontroller.h"
 #include "controller.h"
 #include "notifysend.h"
 #include "server.h"
@@ -18,10 +21,33 @@ const char *usage =
     "  enable | disable Turn it on or off explicitly\n"
     "  press <key>      A keypad key went down (1-9, add, enter)\n"
     "  release <key>    A keypad key went up\n"
-    "  status           Print active or inactive\n";
+    "  status           Print active or inactive\n"
+    "\n"
+    "Agent mode (precise control for scripts and AI agents; off until enabled):\n"
+    "  agent enable | disable | status\n"
+    "  move-to X Y                  Jump to a point (global layout pixels)\n"
+    "  move-by DX DY                Move relative to the current position\n"
+    "  click [left|right|middle] [X Y]\n"
+    "  double-click [X Y]\n"
+    "  down [button] | up [button]  Hold or release a button\n"
+    "  drag X1 Y1 X2 Y2 [button]    Press at X1 Y1, move, release at X2 Y2\n"
+    "  scroll N                     N wheel notches; positive scrolls down\n"
+    "  where                        Print the pointer position as X Y\n"
+    "\n"
+    "Super + Alt + A turns agent mode off at once. It also turns off by itself\n"
+    "after 10 minutes without agent commands.\n";
 
 int runDaemon(QCoreApplication &app)
 {
+    // Only one daemon per session: a second one would race for the socket and
+    // keep a stray virtual pointer alive.
+    QLockFile lock(QFileInfo(Server::socketPath()).absolutePath() + QStringLiteral("/numouse.lock"));
+    lock.setStaleLockTime(0);
+    if (!lock.tryLock(0)) {
+        std::fprintf(stderr, "numouse: another daemon is already running\n");
+        return 0;
+    }
+
     NotifySend notifier;
     VirtualPointer pointer;
     if (!pointer.error().isEmpty()) {
@@ -36,7 +62,8 @@ int runDaemon(QCoreApplication &app)
     });
 
     Controller controller(&pointer, &notifier);
-    Server server(&controller);
+    AgentController agent(&pointer, &notifier);
+    Server server(&controller, &agent);
     const QString path = Server::socketPath();
     if (!server.listen(path)) {
         std::fprintf(stderr, "numouse: cannot listen on %s (%s). Is another daemon running?\n",
@@ -61,7 +88,8 @@ int runClient(const QByteArray &line)
     }
     socket.write(line + '\n');
     socket.flush();
-    if (!socket.waitForReadyRead(500) && !socket.canReadLine()) {
+    // Agent drags and scrolls take a moment, so wait longer than a key press needs.
+    if (!socket.waitForReadyRead(5000) && !socket.canReadLine()) {
         std::fprintf(stderr, "numouse: no reply from the daemon\n");
         return 1;
     }
@@ -70,7 +98,7 @@ int runClient(const QByteArray &line)
         std::fprintf(stderr, "numouse: %s", reply.constData());
         return 1;
     }
-    if (line == "status")
+    if (line == "status" || line == "where" || line.startsWith("agent"))
         std::fputs(reply.constData(), stdout);
     return 0;
 }
