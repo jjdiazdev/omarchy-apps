@@ -72,18 +72,23 @@ prints; with several monitors they span the whole layout.
 /desktop-control open OrcaSlicer and set the filament to Generic PETG
 ```
 
-Claude then works in a loop: screenshot (`grim`) → decide → one action
-(numouse agent mode, `wtype` for keys) → screenshot to verify, and finishes
+Claude then works in a loop: screenshot (`grim`) → decide → one pointer action
+(numouse agent mode) or plain text (`wtype`) → screenshot to verify, and finishes
 with a report of what changed. It turns agent mode on at the start and off at
 the end, refuses to act on a locked screen or the screensaver, and asks before
 anything destructive or before typing sensitive data.
+
+Input is **pointer only, plus plain text**: no shortcuts or special keys
+(Enter, Escape, Ctrl+A…), because they do not reach every app reliably. Claude
+confirms by clicking buttons, uses menus instead of shortcuts, and replaces a
+field's text by selecting it with a triple click or a drag and typing over it.
 
 The skill's helper, `dc`, is usable by hand too; its pointer commands take
 coordinates in the space of the last screenshot (1280 px wide by default):
 
 ```bash
 DC=~/.claude/skills/desktop-control/scripts/dc
-$DC start; $DC shot; $DC click 640 360; $DC key ctrl+s; $DC stop
+$DC start; $DC shot; $DC tclick 640 360; $DC type "0.2"; $DC stop
 $DC help
 ```
 

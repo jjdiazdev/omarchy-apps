@@ -4,7 +4,9 @@
 # Screenshots come from grim, scaled to SHOT_WIDTH pixels wide. Every pointer
 # command takes coordinates in THAT screenshot space and converts them to real
 # layout pixels, so the agent can use the numbers it reads off the image.
-# The pointer is driven by "$NUMOUSE" agent mode; the keyboard by wtype.
+# The pointer is driven by numouse agent mode; text is typed with wtype.
+# By design there is no key/shortcut command: agents select and confirm with
+# the pointer only, because special keys are unreliable across apps.
 set -euo pipefail
 
 NUMOUSE="${DC_NUMOUSE:-numouse}"
@@ -71,7 +73,7 @@ usage() {
 dc — desktop control (coordinates are in the space of the LAST `dc shot`)
 
 Session
-  dc start                     enable "$NUMOUSE" agent mode (shows a notification)
+  dc start                     enable numouse agent mode (shows a notification)
   dc stop                      disable agent mode (always run at the end)
   dc status                    agent mode, cursor, screen layout, active window
 
@@ -84,14 +86,15 @@ Seeing
 Pointer (shot coordinates)
   dc move X Y
   dc click X Y [left|right|middle]
-  dc dclick X Y                double click
+  dc dclick X Y                double click (selects a word)
+  dc tclick X Y                triple click (selects a whole field / line)
   dc drag X1 Y1 X2 Y2
   dc scroll N [X Y]            N notches, positive = down; optional point first
   dc where                     cursor position in shot coordinates
 
-Keyboard
-  dc type "text"               type literal text
-  dc key KEY                   e.g. Return, Tab, Escape, ctrl+s, ctrl+shift+t, alt+F4
+Text
+  dc type "text"               type literal text (select the old text first with
+                               tclick or drag; no special keys are available)
 
 Apps
   dc focus PATTERN             focus a window: class:REGEX, title:REGEX or a class
@@ -167,6 +170,13 @@ case "$cmd" in
     check_unlocked; to_real "$1" "$2"
     nm double-click "$RX" "$RY" >/dev/null
     ;;
+  tclick)
+    [[ $# -eq 2 ]] || die "usage: dc tclick X Y"; num "$1"; num "$2"
+    check_unlocked; to_real "$1" "$2"
+    nm double-click "$RX" "$RY" >/dev/null
+    sleep 0.06
+    nm click left >/dev/null
+    ;;
   drag)
     [[ $# -eq 4 ]] || die "usage: dc drag X1 Y1 X2 Y2"; for v in "$@"; do num "$v"; done
     check_unlocked; to_real "$1" "$2"; x1=$RX; y1=$RY; to_real "$3" "$4"
@@ -190,34 +200,14 @@ case "$cmd" in
     check_unlocked
     wtype -- "$*"
     ;;
-  key)
-    need wtype "pacman -S wtype"
-    [[ $# -eq 1 ]] || die "usage: dc key KEY (e.g. ctrl+s, Return)"
-    check_unlocked
-    IFS='+' read -r -a parts <<< "$1"
-    key="${parts[-1]}"
-    mods=("${parts[@]:0:${#parts[@]}-1}")
-    args=()
-    for m in "${mods[@]}"; do
-      case "${m,,}" in
-        ctrl|control) m=ctrl ;; shift) m=shift ;; alt) m=alt ;;
-        super|win|logo|meta) m=logo ;; altgr) m=altgr ;;
-        *) die "unknown modifier: $m" ;;
-      esac
-      args+=(-M "$m")
-    done
-    args+=(-k "$key")
-    for (( i=${#mods[@]}-1; i>=0; i-- )); do
-      m="${mods[$i],,}"
-      case "$m" in control) m=ctrl ;; super|win|meta) m=logo ;; esac
-      args+=(-m "$m")
-    done
-    wtype "${args[@]}"
-    ;;
   focus)
     [[ $# -ge 1 ]] || die "usage: dc focus class:REGEX | title:REGEX | CLASS"
     target="$*"
     [[ "$target" == *:* ]] || target="class:$target"
+    field="${target%%:*}"; regex="${target#*:}"
+    [[ "$field" == class || "$field" == title ]] || die "use class:REGEX or title:REGEX"
+    hyprctl clients -j | jq -e --arg f "$field" --arg r "$regex" 'any(.[]; .[$f] | test($r; "i"))' >/dev/null \
+      || die "no window matches $target (see: dc windows)"
     dispatch "hl.dsp.focus({ window = $(lua_str "$target") })"
     sleep 0.3
     hyprctl activewindow -j | jq -r '"focused: \(.class) — \(.title)"'
