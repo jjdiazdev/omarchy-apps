@@ -47,6 +47,21 @@ check_unlocked() {
   if [[ "$cls" == *screensaver* ]]; then die "the screensaver is active; ask the user to dismiss it"; fi
 }
 
+# Quote a value as a Lua string literal for `hyprctl dispatch <lua expression>`
+# (Hyprland 0.56 with the Lua config takes Lua dispatchers, e.g.
+# hl.dsp.exec_cmd("cmd"), not the old "exec cmd" syntax).
+lua_str() {
+  local v="${1//\\/\\\\}"
+  v="${v//\"/\\\"}"
+  printf '"%s"' "$v"
+}
+
+dispatch() {
+  local out
+  out=$(hyprctl dispatch "$1" 2>&1) || die "hyprctl dispatch failed: $out"
+  [[ "$out" == "ok" || -z "$out" ]] || die "hyprctl dispatch: $out"
+}
+
 num() { [[ "$1" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || die "not a number: $1"; }
 
 nm() { "$NUMOUSE" "$@" || die "numouse $* failed"; }
@@ -203,14 +218,14 @@ case "$cmd" in
     [[ $# -ge 1 ]] || die "usage: dc focus class:REGEX | title:REGEX | CLASS"
     target="$*"
     [[ "$target" == *:* ]] || target="class:$target"
-    hyprctl dispatch focuswindow "$target" | grep -qx ok || die "no window matches $target"
+    dispatch "hl.dsp.focus({ window = $(lua_str "$target") })"
     sleep 0.3
     hyprctl activewindow -j | jq -r '"focused: \(.class) — \(.title)"'
     ;;
   launch)
     [[ $# -ge 1 ]] || die "usage: dc launch COMMAND..."
     before=$(hyprctl clients -j | jq -r '[.[].address] | sort | join(",")')
-    hyprctl dispatch exec "$*" >/dev/null
+    dispatch "hl.dsp.exec_cmd($(lua_str "$*"))"
     for _ in $(seq 1 40); do
       sleep 0.5
       now=$(hyprctl clients -j | jq -r '[.[].address] | sort | join(",")')
