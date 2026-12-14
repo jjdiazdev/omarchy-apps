@@ -1,0 +1,23 @@
+pkgname=sysmon
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='System monitor widget (CPU, memory, disk) for the Omarchy desktop'
+arch=('x86_64' 'aarch64')
+license=('MIT')
+options=('!debug')
+depends=('qt6-base' 'qt6-declarative' 'qt6-wayland' 'layer-shell-qt')
+makedepends=('gcc' 'make')
+source=()
+sha256sums=()
+
+build() {
+  cd "$startdir/.."
+  ./bin/build
+}
+
+package() {
+  cd "$startdir/.."
+  install -Dm755 build/sysmon "$pkgdir/usr/bin/sysmon"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$startdir/sysmon.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/sysmon.svg"
+}

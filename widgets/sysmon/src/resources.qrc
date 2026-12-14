@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Main.qml</file>
+        <file>HaloText.qml</file>
+        <file>StyleHud.qml</file>
+        <file>StyleRings.qml</file>
+        <file>StyleLeds.qml</file>
+        <file>StyleStrip.qml</file>
+        <file>util.js</file>
+    </qresource>
+</RCC>

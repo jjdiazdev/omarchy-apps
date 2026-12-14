@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sysmon · propuestas de widget</title>
+<style>
+  /* ------------------------------------------------------------------
+     Theme variables use the same names as Omarchy's colors.toml.
+     The theme switcher below overwrites them at runtime.
+     ------------------------------------------------------------------ */
+  :root {
+    --accent: #f38d70; --selection: #403e41; --muted: #72696a;
+    --background: #2c2525; --dark_background: #211b1b; --darker_background: #181414; --lighter_background: #3d2f2a;
+    --foreground: #e6d9db; --dark_foreground: #72696a; --light_foreground: #c3b7b8; --bright_foreground: #e6d9db;
+    --red: #fd6883; --yellow: #f9cc6c; --orange: #fb9a77; --green: #adda78; --cyan: #85dacc; --blue: #f38d70; --magenta: #a8a9eb;
+    --halo: rgba(0,0,0,.55);
+    --mono: "JetBrainsMono Nerd Font", "JetBrains Mono", "Iosevka", "Fira Code", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: var(--mono);
+    background: var(--darker_background);
+    color: var(--foreground);
+    min-height: 100vh;
+    transition: background .4s, color .4s;
+  }
+
+  /* ---------------- Page chrome (not part of the widget) ---------------- */
+  header.page {
+    position: sticky; top: 0; z-index: 50;
+    display: flex; flex-wrap: wrap; gap: 18px 28px; align-items: center;
+    padding: 14px 28px;
+    background: color-mix(in srgb, var(--dark_background) 92%, transparent);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  }
+  header.page h1 { font-size: 15px; margin: 0; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+  header.page h1 span { color: var(--accent); }
+  .ctl { display: flex; align-items: center; gap: 8px; font-size: 11px; color: var(--light_foreground); }
+  .ctl > label { text-transform: uppercase; letter-spacing: .14em; color: var(--dark_foreground); margin-right: 4px; }
+  .chip {
+    font: inherit; font-size: 11px; cursor: pointer;
+    padding: 5px 10px; border-radius: 999px;
+    color: var(--light_foreground); background: transparent;
+    border: 1px solid color-mix(in srgb, var(--muted) 60%, transparent);
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .chip[aria-pressed="true"] { color: var(--background); background: var(--accent); border-color: var(--accent); }
+  main { padding: 26px 28px 60px; display: grid; grid-template-columns: repeat(auto-fit, minmax(560px, 1fr)); gap: 26px; }
+
+  .card { display: flex; flex-direction: column; gap: 12px; }
+  .card .cap { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .card .cap h2 { margin: 0; font-size: 14px; letter-spacing: .08em; }
+  .card .cap h2 b { color: var(--accent); margin-right: 8px; }
+  .card .cap small { color: var(--dark_foreground); font-size: 11px; }
+  .card p { margin: 0; font-size: 12px; line-height: 1.6; color: var(--light_foreground); max-width: 70ch; }
+
+  /* ---------------- Simulated desktop ---------------- */
+  .stage {
+    position: relative; height: 340px; border-radius: 10px; overflow: hidden;
+    border: 1px solid color-mix(in srgb, var(--muted) 40%, transparent);
+  }
+  .bg-wall .stage {
+    background:
+      radial-gradient(60% 80% at 15% 20%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%),
+      radial-gradient(50% 70% at 85% 85%, color-mix(in srgb, var(--magenta) 35%, transparent), transparent 70%),
+      radial-gradient(40% 50% at 70% 15%, color-mix(in srgb, var(--cyan) 22%, transparent), transparent 70%),
+      var(--background);
+  }
+  .bg-dark  .stage { background: #0d0d10; }
+  .bg-light .stage { background: linear-gradient(135deg, #f4f1ea, #dfe6ee); }
+  .bg-busy  .stage { background: var(--background); }
+  .fakewin { display: none; position: absolute; inset: 18px; border-radius: 8px; padding: 34px 18px 18px;
+    background: var(--dark_background); font-size: 11px; line-height: 1.75; color: var(--light_foreground); overflow: hidden;
+    border: 2px solid var(--accent);
+  }
+  .bg-busy .fakewin { display: block; }
+  .fakewin::before { content: "~/Work/omarchy-apps  ·  nvim"; position: absolute; top: 9px; left: 18px; color: var(--dark_foreground); }
+  .fakewin .k { color: var(--magenta); } .fakewin .s { color: var(--green); } .fakewin .c { color: var(--dark_foreground); } .fakewin .f { color: var(--blue); }
+
+  /* ---------------- Shared widget rules ---------------- */
+  .w {
+    position: absolute; user-select: none; color: var(--foreground);
+    text-shadow: 0 0 3px var(--halo), 0 0 1px var(--halo);
+    padding: 12px 14px; border-radius: 10px;
+    transition: background .3s, box-shadow .3s;
+  }
+  .glass .w {
+    background: color-mix(in srgb, var(--darker_background) 38%, transparent);
+    backdrop-filter: blur(14px) saturate(1.2);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foreground) 10%, transparent);
+  }
+  .w .tools {
+    position: absolute; top: 6px; right: 8px; display: flex; gap: 6px; opacity: .35; transition: opacity .2s;
+  }
+  .w:hover .tools { opacity: 1; }
+  .w .grip, .w .pin { width: 16px; height: 16px; cursor: pointer; display: grid; place-items: center; color: var(--light_foreground); }
+  .w .grip { cursor: grab; }
+  .w.dragging .grip { cursor: grabbing; }
+  .w .pin.on { color: var(--accent); }
+  .w svg.ico { width: 13px; height: 13px; }
+  .lbl { font-size: 10px; letter-spacing: .22em; color: var(--light_foreground); text-transform: uppercase; }
+  .num { font-variant-numeric: tabular-nums; }
+  .dim { color: var(--dark_foreground); }
+  .tag { font-size: 9px; letter-spacing: .25em; color: var(--dark_foreground); text-transform: uppercase; }
+
+  /* ---------------- A · HUD lineal ---------------- */
+  .wa { width: 300px; top: 22px; right: 22px; }
+  .wa .head { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+  .wa .head .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 2s infinite; }
+  .wa .row { display: grid; grid-template-columns: 36px 1fr 44px; align-items: center; gap: 10px; margin: 6px 0 0; }
+  .wa .row .pct { text-align: right; font-size: 13px; font-weight: 600; }
+  .wa .bar { position: relative; height: 4px; background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 2px; }
+  .wa .bar .fill { position: absolute; inset: 0 auto 0 0; border-radius: 2px; transition: width .8s cubic-bezier(.2,.8,.2,1), background .4s; }
+  .wa .bar .fill::after { content: ""; position: absolute; right: -1px; top: -3px; width: 2px; height: 10px; background: inherit; box-shadow: 0 0 6px currentColor; }
+  .wa .bar .tick { position: absolute; top: -3px; width: 1px; height: 10px; background: color-mix(in srgb, var(--foreground) 25%, transparent); }
+  .wa .sub { grid-column: 2 / 4; font-size: 10px; margin-top: -2px; display: flex; justify-content: space-between; }
+  @keyframes blink { 50% { opacity: .3; } }
+
+  /* ---------------- B · Anillos orbitales ---------------- */
+  .wb { top: 22px; right: 22px; display: flex; align-items: center; gap: 16px; padding: 14px 18px 14px 14px; }
+  .wb svg.rings { width: 170px; height: 170px; transform: rotate(135deg); overflow: visible; }
+  .wb .track { fill: none; stroke: color-mix(in srgb, var(--muted) 40%, transparent); stroke-linecap: round; }
+  .wb .arc { fill: none; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.2,.8,.2,1), stroke .4s; filter: drop-shadow(0 0 3px var(--halo)); }
+  .wb .center { position: absolute; left: 14px; top: 14px; width: 170px; height: 170px; display: grid; place-items: center; text-align: center; pointer-events: none; }
+  .wb .center .big { font-size: 30px; font-weight: 700; line-height: 1; }
+  .wb .legend { display: flex; flex-direction: column; gap: 10px; min-width: 128px; }
+  .wb .legend .it { border-left: 2px solid; padding-left: 8px; }
+  .wb .legend .it .v { font-size: 13px; font-weight: 600; }
+  .wb .legend .it .d { font-size: 10px; }
+
+  /* ---------------- C · Segmentos LED ---------------- */
+  .wc { width: 330px; bottom: 22px; right: 22px; }
+  .wc .head { display: flex; justify-content: space-between; margin-bottom: 8px; padding-right: 44px; }
+  .wc .row { margin-top: 10px; }
+  .wc .top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+  .wc .top .pct { font-size: 15px; font-weight: 700; }
+  .wc .cells { display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; height: 12px; }
+  .wc .cell { border-radius: 1px; background: color-mix(in srgb, var(--muted) 28%, transparent); transition: background .25s, box-shadow .25s; }
+  .wc .cell.on { box-shadow: 0 0 6px -1px currentColor; }
+  .wc .foot { display: flex; justify-content: space-between; font-size: 10px; margin-top: 4px; }
+
+  /* ---------------- D · Tira de esquina ---------------- */
+  .wd { bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; padding: 8px 40px 8px 8px; white-space: nowrap; }
+  .wd .seg { position: relative; width: 168px; padding: 2px 14px; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+  .wd .seg + .seg { border-left: 1px solid color-mix(in srgb, var(--foreground) 18%, transparent); }
+  .wd .seg > *:not(svg) { position: relative; }
+  .wd .l1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .wd .l1 .pct { font-size: 16px; font-weight: 700; }
+  .wd .mini { height: 3px; width: 100%; background: color-mix(in srgb, var(--muted) 40%, transparent); border-radius: 2px; }
+  .wd .mini .fill { height: 100%; border-radius: 2px; transition: width .8s, background .4s; }
+  .wd .l2 { font-size: 10px; }
+  .wd svg.spark { position: absolute; left: 14px; right: 14px; top: 0; width: calc(100% - 28px); height: 26px; overflow: visible; }
+  .wd svg.spark polyline { fill: none; stroke-width: 1.2; stroke-linejoin: round; opacity: .55; transition: stroke .4s; }
+  .wd svg.spark path { opacity: .12; transition: fill .4s; }
+  .wd .tools { top: 50%; transform: translateY(-50%); flex-direction: column; gap: 4px; }
+  .w .dim { color: color-mix(in srgb, var(--foreground) 62%, transparent); }
+
+  /* ---------------- Fake overlay hint ---------------- */
+  .hint { position: absolute; left: 12px; top: 10px; font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: color-mix(in srgb, var(--foreground) 45%, transparent); pointer-events: none; }
+  .bg-light .hint { color: #0007; text-shadow: none; }
+
+  footer { padding: 0 28px 40px; font-size: 11px; color: var(--dark_foreground); line-height: 1.7; }
+  footer code { color: var(--accent); }
+</style>
+</head>
+<body class="bg-wall">
+
+<header class="page">
+  <h1>sysmon <span>//</span> propuestas</h1>
+  <div class="ctl" id="themes"><label>Tema</label></div>
+  <div class="ctl" id="bgs"><label>Fondo</label></div>
+  <div class="ctl">
+    <label>Estilo</label>
+    <button class="chip" id="glassBtn" aria-pressed="false">Cristal (blur)</button>
+    <button class="chip" id="loadBtn" aria-pressed="false">Simular carga alta</button>
+  </div>
+</header>
+
+<main>
+  <!-- A -->
+  <section class="card">
+    <div class="cap"><h2><b>A</b>HUD lineal</h2><small>~300 × 130 px · esquina superior derecha</small></div>
+    <div class="stage">
+      <div class="fakewin"></div>
+      <span class="hint">escritorio · arrastra el widget por ⠿</span>
+      <div class="w wa" data-w>
+        <div class="tools"></div>
+        <div class="head"><span class="dot"></span><span class="tag">sys // <span class="tname">ristretto</span></span></div>
+        <div class="row" data-m="cpu">
+          <span class="lbl">CPU</span><div class="bar"><div class="fill"></div></div><span class="pct num"></span>
+          <div class="sub"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+        <div class="row" data-m="ram">
+          <span class="lbl">RAM</span><div class="bar"><div class="fill"></div></div><span class="pct num"></span>
+          <div class="sub"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+        <div class="row" data-m="disk">
+          <span class="lbl">DSK</span><div class="bar"><div class="fill"></div></div><span class="pct num"></span>
+          <div class="sub"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+      </div>
+    </div>
+    <p>Tres líneas finas con marcas al 25/50/75 %. Porcentaje grande a la derecha; usado/total y libre debajo. Lo más discreto y compacto: se lee de un vistazo sin tapar nada.</p>
+  </section>
+
+  <!-- B -->
+  <section class="card">
+    <div class="cap"><h2><b>B</b>Anillos orbitales</h2><small>~340 × 200 px · esquina superior derecha</small></div>
+    <div class="stage">
+      <div class="fakewin"></div>
+      <span class="hint">escritorio · arrastra el widget por ⠿</span>
+      <div class="w wb" data-w>
+        <div class="tools"></div>
+        <svg class="rings" viewBox="0 0 200 200">
+          <circle class="track" cx="100" cy="100" r="88" stroke-width="7"/>
+          <circle class="track" cx="100" cy="100" r="70" stroke-width="7"/>
+          <circle class="track" cx="100" cy="100" r="52" stroke-width="7"/>
+          <circle class="arc" data-arc="cpu"  cx="100" cy="100" r="88" stroke-width="7"/>
+          <circle class="arc" data-arc="ram"  cx="100" cy="100" r="70" stroke-width="7"/>
+          <circle class="arc" data-arc="disk" cx="100" cy="100" r="52" stroke-width="7"/>
+        </svg>
+        <div class="center"><div><div class="big num" id="bCenter"></div><div class="tag" style="margin-top:6px">cpu</div></div></div>
+        <div class="legend">
+          <div class="it" data-m="cpu"><div class="lbl">CPU</div><div class="v num"></div><div class="d dim num"></div></div>
+          <div class="it" data-m="ram"><div class="lbl">RAM</div><div class="v num"></div><div class="d dim num"></div></div>
+          <div class="it" data-m="disk"><div class="lbl">Disco</div><div class="v num"></div><div class="d dim num"></div></div>
+        </div>
+      </div>
+    </div>
+    <p>Arcos concéntricos de 270°: CPU exterior, RAM medio, disco interior. El centro muestra la CPU en grande; la leyenda da usado/total y libre. El más "HUD de nave".</p>
+  </section>
+
+  <!-- C -->
+  <section class="card">
+    <div class="cap"><h2><b>C</b>Segmentos LED</h2><small>~330 × 170 px · esquina inferior derecha</small></div>
+    <div class="stage">
+      <div class="fakewin"></div>
+      <span class="hint">escritorio · arrastra el widget por ⠿</span>
+      <div class="w wc" data-w>
+        <div class="tools"></div>
+        <div class="head"><span class="tag">// system load</span><span class="tag tname">ristretto</span></div>
+        <div class="row" data-m="cpu">
+          <div class="top"><span class="lbl">CPU · 16 hilos</span><span class="pct num"></span></div>
+          <div class="cells"></div>
+          <div class="foot"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+        <div class="row" data-m="ram">
+          <div class="top"><span class="lbl">Memoria</span><span class="pct num"></span></div>
+          <div class="cells"></div>
+          <div class="foot"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+        <div class="row" data-m="disk">
+          <div class="top"><span class="lbl">Disco /</span><span class="pct num"></span></div>
+          <div class="cells"></div>
+          <div class="foot"><span class="num a"></span><span class="num dim b"></span></div>
+        </div>
+      </div>
+    </div>
+    <p>20 celdas por métrica, como un ecualizador. Las celdas cambian de color por zona (acento → amarillo desde el 70 % → rojo desde el 90 %), así el riesgo se ve aunque no leas el número.</p>
+  </section>
+
+  <!-- D -->
+  <section class="card">
+    <div class="cap"><h2><b>D</b>Tira con historial</h2><small>~560 × 56 px · borde inferior/superior</small></div>
+    <div class="stage">
+      <div class="fakewin"></div>
+      <span class="hint">escritorio · arrastra el widget por ⠿</span>
+      <div class="w wd" data-w>
+        <div class="tools"></div>
+        <div class="seg" data-m="cpu">
+          <svg class="spark" viewBox="0 0 110 34" preserveAspectRatio="none"><path/><polyline/></svg>
+          <div class="l1"><span class="lbl">CPU</span><span class="pct num"></span></div>
+          <div class="mini"><div class="fill"></div></div>
+          <div class="l2 dim num b"></div>
+        </div>
+        <div class="seg" data-m="ram">
+          <svg class="spark" viewBox="0 0 110 34" preserveAspectRatio="none"><path/><polyline/></svg>
+          <div class="l1"><span class="lbl">RAM</span><span class="pct num"></span></div>
+          <div class="mini"><div class="fill"></div></div>
+          <div class="l2 dim num b"></div>
+        </div>
+        <div class="seg" data-m="disk">
+          
+          <div class="l1"><span class="lbl">DSK</span><span class="pct num"></span></div>
+          <div class="mini"><div class="fill"></div></div>
+          <div class="l2 dim num b"></div>
+        </div>
+      </div>
+    </div>
+    <p>Una sola fila para anclar a un borde. CPU y RAM llevan detrás un sparkline tenue de los últimos 60 s, útil para ver picos que ya pasaron. Muy poco alto; ideal encima o debajo de la barra de Waybar.</p>
+  </section>
+</main>
+
+<footer>
+  Todo color sale de variables con los nombres de <code>~/.local/state/omarchy/current/theme/colors.toml</code>
+  (<code>accent</code>, <code>foreground</code>, <code>muted</code>, <code>yellow</code>, <code>red</code>…). El widget real leerá ese archivo y se
+  recargará al cambiar de tema. Iconos ⠿ (mover) y 📌 (fijar encima de todo) aparecen al pasar el ratón. Datos simulados.
+</footer>
+
+<script>
+/* ---------------- Theme palettes copied from Omarchy colors.toml ---------------- */
+const THEMES = {
+  "ristretto": { mode:"dark", accent:"#f38d70", selection:"#403e41", muted:"#72696a", background:"#2c2525", dark_background:"#211b1b", darker_background:"#181414", lighter_background:"#3d2f2a", foreground:"#e6d9db", dark_foreground:"#72696a", light_foreground:"#c3b7b8", bright_foreground:"#e6d9db", red:"#fd6883", yellow:"#f9cc6c", orange:"#fb9a77", green:"#adda78", cyan:"#85dacc", blue:"#f38d70", magenta:"#a8a9eb" },
+  "tokyo-night": { mode:"dark", accent:"#7aa2f7", selection:"#292e42", muted:"#414868", background:"#1a1b26", dark_background:"#13141c", darker_background:"#0e0e14", lighter_background:"#24283b", foreground:"#a9b1d6", dark_foreground:"#565f89", light_foreground:"#b4bee6", bright_foreground:"#c0caf5", red:"#f7768e", yellow:"#e0af68", orange:"#eb927b", green:"#9ece6a", cyan:"#449dab", blue:"#7aa2f7", magenta:"#ad8ee6" },
+  "gruvbox": { mode:"dark", accent:"#7daea3", selection:"#504945", muted:"#665c54", background:"#282828", dark_background:"#1e1e1e", darker_background:"#161616", lighter_background:"#3c3836", foreground:"#d4be98", dark_foreground:"#7c6f64", light_foreground:"#bdae93", bright_foreground:"#d4be98", red:"#ea6962", yellow:"#d8a657", orange:"#e1875c", green:"#a9b665", cyan:"#89b482", blue:"#7daea3", magenta:"#d3869b" },
+  "hackerman": { mode:"dark", accent:"#82FB9C", selection:"#1f253a", muted:"#2d3450", background:"#0B0C16", dark_background:"#080910", darker_background:"#06060c", lighter_background:"#151828", foreground:"#ddf7ff", dark_foreground:"#6a6e95", light_foreground:"#b5c5db", bright_foreground:"#ddf7ff", red:"#50f872", yellow:"#50f7d4", orange:"#50f7a3", green:"#4fe88f", cyan:"#7cf8f7", blue:"#829dd4", magenta:"#86a7df" },
+  "catppuccin-latte": { mode:"light", accent:"#1e66f5", selection:"#ccd0da", muted:"#acb0be", background:"#eff1f5", dark_background:"#e3e4e8", darker_background:"#d7d8dc", lighter_background:"#dce0e8", foreground:"#4c4f69", dark_foreground:"#9ca0b0", light_foreground:"#5c5f77", bright_foreground:"#4c4f69", red:"#d20f39", yellow:"#df8e1d", orange:"#d84e2b", green:"#40a02b", cyan:"#179299", blue:"#1e66f5", magenta:"#ea76cb" },
+};
+const BGS = { wall: "Wallpaper", busy: "Sobre ventana", dark: "Oscuro", light: "Claro" };
+
+const root = document.documentElement;
+function applyTheme(name) {
+  const t = THEMES[name];
+  for (const [k, v] of Object.entries(t)) if (k !== "mode") root.style.setProperty("--" + k, v);
+  root.style.setProperty("--halo", t.mode === "light" ? "rgba(255,255,255,.75)" : "rgba(0,0,0,.6)");
+  document.querySelectorAll(".tname").forEach(e => e.textContent = name);
+  document.querySelectorAll("#themes .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.t === name));
+}
+function applyBg(key) {
+  document.body.className = document.body.className.replace(/bg-\w+/g, "").trim() + " bg-" + key;
+  document.querySelectorAll("#bgs .chip").forEach(c => c.setAttribute("aria-pressed", c.dataset.b === key));
+}
+const themesEl = document.getElementById("themes");
+for (const name of Object.keys(THEMES)) {
+  const b = document.createElement("button");
+  b.className = "chip"; b.dataset.t = name;
+  b.innerHTML = `<span class="sw" style="background:${THEMES[name].accent}"></span>${name}`;
+  b.onclick = () => applyTheme(name);
+  themesEl.appendChild(b);
+}
+const bgsEl = document.getElementById("bgs");
+for (const [k, label] of Object.entries(BGS)) {
+  const b = document.createElement("button");
+  b.className = "chip"; b.dataset.b = k; b.textContent = label;
+  b.onclick = () => applyBg(k);
+  bgsEl.appendChild(b);
+}
+document.getElementById("glassBtn").onclick = e => {
+  const on = document.body.classList.toggle("glass");
+  e.currentTarget.setAttribute("aria-pressed", on);
+};
+let forceHigh = false;
+document.getElementById("loadBtn").onclick = e => {
+  forceHigh = !forceHigh;
+  e.currentTarget.setAttribute("aria-pressed", forceHigh);
+};
+
+/* ---------------- Fake editor content for the "busy" background ---------------- */
+const code = [
+  '<span class="c">// sysmon — read /proc and publish metrics</span>',
+  '<span class="k">struct</span> Sample { <span class="k">double</span> cpu; quint64 memUsed, memTotal; };',
+  '',
+  '<span class="k">void</span> <span class="f">Monitor::tick</span>() {',
+  '    <span class="k">auto</span> stat = <span class="f">readFile</span>(<span class="s">"/proc/stat"</span>);',
+  '    <span class="k">auto</span> mem  = <span class="f">readFile</span>(<span class="s">"/proc/meminfo"</span>);',
+  '    m_cpu = <span class="f">cpuDelta</span>(stat, m_prev);',
+  '    m_mem = <span class="f">parseMem</span>(mem);',
+  '    <span class="f">statvfs</span>(<span class="s">"/"</span>, &amp;m_fs);',
+  '    emit <span class="f">changed</span>();',
+  '}',
+  '',
+  '<span class="c">// theme: ~/.local/state/omarchy/current/theme/colors.toml</span>',
+  '<span class="k">void</span> <span class="f">Theme::reload</span>() { <span class="f">parseToml</span>(m_path); emit <span class="f">changed</span>(); }',
+].join("<br>");
+document.querySelectorAll(".fakewin").forEach(e => e.innerHTML = code);
+
+/* ---------------- Widget tools: drag grip + pin ---------------- */
+const GRIP = '<svg class="ico" viewBox="0 0 16 16" fill="currentColor"><circle cx="5" cy="3" r="1.4"/><circle cx="11" cy="3" r="1.4"/><circle cx="5" cy="8" r="1.4"/><circle cx="11" cy="8" r="1.4"/><circle cx="5" cy="13" r="1.4"/><circle cx="11" cy="13" r="1.4"/></svg>';
+const PIN  = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 3v2H7v-2l3-3z"/></svg>';
+document.querySelectorAll("[data-w]").forEach(w => {
+  const tools = w.querySelector(".tools");
+  tools.innerHTML = `<span class="pin on" title="Fijado encima de todo">${PIN}</span><span class="grip" title="Arrastrar">${GRIP}</span>`;
+  tools.querySelector(".pin").onclick = e => e.currentTarget.classList.toggle("on");
+  const grip = tools.querySelector(".grip");
+  grip.addEventListener("pointerdown", ev => {
+    const stage = w.parentElement.getBoundingClientRect();
+    const r = w.getBoundingClientRect();
+    const dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    w.classList.add("dragging");
+    Object.assign(w.style, { left: (r.left - stage.left) + "px", top: (r.top - stage.top) + "px", right: "auto", bottom: "auto", transform: "none" });
+    const move = e => {
+      const x = Math.max(0, Math.min(stage.width - r.width, e.clientX - stage.left - dx));
+      const y = Math.max(0, Math.min(stage.height - r.height, e.clientY - stage.top - dy));
+      w.style.left = x + "px"; w.style.top = y + "px";
+    };
+    const up = () => { w.classList.remove("dragging"); removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
+    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  });
+});
+
+/* ---------------- Build LED cells ---------------- */
+document.querySelectorAll(".wc .cells").forEach(c => { for (let i = 0; i < 20; i++) c.appendChild(document.createElement("span")).className = "cell"; });
+
+/* ---------------- Simulated metrics ---------------- */
+const RAM_TOTAL = 31.2, DISK_TOTAL = 476.9;
+const S = { cpu: 22, ram: 11.4, disk: 212.6 };
+const HIST = {
+  cpu: Array.from({ length: 60 }, (_, i) => 25 + 18 * Math.sin(i / 4) + 10 * Math.sin(i / 1.3) + Math.random() * 8),
+  ram: Array.from({ length: 60 }, (_, i) => 36 + 6 * Math.sin(i / 9)),
+};
+const levelColor = p => p >= 90 ? "var(--red)" : p >= 70 ? "var(--yellow)" : "var(--accent)";
+const zoneColor  = i => i >= 18 ? "var(--red)" : i >= 14 ? "var(--yellow)" : "var(--accent)";
+const f1 = n => n.toFixed(1);
+
+function step() {
+  const t = Date.now() / 1000;
+  const target = forceHigh ? 94 : 25 + 18 * Math.sin(t / 4) + 10 * Math.sin(t / 1.3);
+  S.cpu = Math.max(1, Math.min(100, S.cpu + (target - S.cpu) * .5 + (Math.random() - .5) * 8));
+  const ramTarget = forceHigh ? 27.9 : 11.4 + 2 * Math.sin(t / 9);
+  S.ram = S.ram + (ramTarget - S.ram) * .25;
+  S.disk = forceHigh ? 441.3 : 212.6;
+  HIST.cpu.push(S.cpu); HIST.cpu.shift();
+  HIST.ram.push(S.ram / RAM_TOTAL * 100); HIST.ram.shift();
+}
+
+function metrics() {
+  return {
+    cpu:  { p: S.cpu, a: `${Math.round(S.cpu * 16 / 100)} / 16 hilos`, b: `${f1(3.1 + S.cpu / 100 * 1.9)} GHz`, d: `${f1(3.1 + S.cpu / 100 * 1.9)} GHz · 16 hilos` },
+    ram:  { p: S.ram / RAM_TOTAL * 100, a: `${f1(S.ram)} / ${f1(RAM_TOTAL)} GiB`, b: `${f1(RAM_TOTAL - S.ram)} libre`, d: `${f1(S.ram)}/${f1(RAM_TOTAL)} GiB · ${f1(RAM_TOTAL - S.ram)} lib` },
+    disk: { p: S.disk / DISK_TOTAL * 100, a: `${Math.round(S.disk)} / ${Math.round(DISK_TOTAL)} GiB`, b: `${Math.round(DISK_TOTAL - S.disk)} GiB libre`, d: `${Math.round(S.disk)}/${Math.round(DISK_TOTAL)} G · ${Math.round(DISK_TOTAL - S.disk)} lib` },
+  };
+}
+
+function spark(svg, data, color) {
+  const pts = data.map((v, i) => `${(i / (data.length - 1) * 110).toFixed(1)},${(34 - v / 100 * 32 - 1).toFixed(1)}`);
+  const pl = svg.querySelector("polyline"), pa = svg.querySelector("path");
+  pl.setAttribute("points", pts.join(" ")); pl.style.stroke = color;
+  pa.setAttribute("d", `M0,34 L${pts.join(" L")} L110,34 Z`); pa.style.fill = color;
+}
+
+function render() {
+  const M = metrics();
+  // A
+  document.querySelectorAll(".wa .row").forEach(row => {
+    const m = M[row.dataset.m], c = levelColor(m.p);
+    const fill = row.querySelector(".fill");
+    fill.style.width = m.p + "%"; fill.style.background = c; fill.style.color = c;
+    row.querySelector(".pct").textContent = Math.round(m.p) + "%";
+    row.querySelector(".pct").style.color = c;
+    row.querySelector(".a").textContent = m.a; row.querySelector(".b").textContent = m.b;
+  });
+  // B
+  for (const [k, r] of [["cpu", 88], ["ram", 70], ["disk", 52]]) {
+    const arc = document.querySelector(`.wb [data-arc="${k}"]`);
+    const len = 2 * Math.PI * r, sweep = len * .75;
+    arc.style.strokeDasharray = `${sweep} ${len}`;
+    arc.style.strokeDashoffset = sweep * (1 - M[k].p / 100);
+    arc.style.stroke = levelColor(M[k].p);
+  }
+  document.querySelectorAll(".wb .track").forEach(tr => {
+    const len = 2 * Math.PI * tr.r.baseVal.value;
+    tr.style.strokeDasharray = `${len * .75} ${len}`;
+  });
+  const bc = document.getElementById("bCenter");
+  bc.textContent = Math.round(M.cpu.p) + "%"; bc.style.color = levelColor(M.cpu.p);
+  document.querySelectorAll(".wb .it").forEach(it => {
+    const m = M[it.dataset.m];
+    it.style.borderColor = levelColor(m.p);
+    it.querySelector(".v").textContent = `${Math.round(m.p)}% · ${m.a}`;
+    it.querySelector(".d").textContent = m.b;
+  });
+  // C
+  document.querySelectorAll(".wc .row").forEach(row => {
+    const m = M[row.dataset.m], lit = Math.round(m.p / 5);
+    row.querySelectorAll(".cell").forEach((cell, i) => {
+      const on = i < lit;
+      cell.classList.toggle("on", on);
+      cell.style.background = on ? zoneColor(i) : "";
+      cell.style.color = on ? zoneColor(i) : "";
+    });
+    const p = row.querySelector(".pct");
+    p.textContent = Math.round(m.p) + "%"; p.style.color = levelColor(m.p);
+    row.querySelector(".a").textContent = m.a; row.querySelector(".b").textContent = m.b;
+  });
+  // D
+  document.querySelectorAll(".wd .seg").forEach(seg => {
+    const k = seg.dataset.m, m = M[k], c = levelColor(m.p);
+    const fill = seg.querySelector(".fill");
+    fill.style.width = m.p + "%"; fill.style.background = c;
+    const p = seg.querySelector(".pct");
+    p.textContent = Math.round(m.p) + "%"; p.style.color = c;
+    seg.querySelector(".b").textContent = m.d;
+    const sv = seg.querySelector("svg.spark");
+    if (sv) spark(sv, HIST[k], c);
+  });
+}
+
+const q = new URLSearchParams(location.search);
+applyTheme(THEMES[q.get("theme")] ? q.get("theme") : "ristretto");
+applyBg(BGS[q.get("bg")] ? q.get("bg") : "wall");
+if (q.has("high")) document.getElementById("loadBtn").click();
+step(); render();
+setInterval(() => { step(); render(); }, 1000);
+</script>
+</body>
+</html>

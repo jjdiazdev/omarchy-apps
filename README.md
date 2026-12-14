@@ -15,6 +15,15 @@ prebuilt, so each machine compiles against its own libraries.
 | VozClip (`vozclip`) | [`vozclip/`](vozclip/) | Hold-to-talk voice dictation with Deepgram: hold Super + D, speak, and release; the text is typed where you were. English by default, Spanish selectable. |
 | Keybindings | [`keybindings/`](keybindings/) | A collection of tested extra shortcuts, such as a plain terminal on Super + Return and two tmux shortcuts (new session / last session). Config only, no package. |
 
+## Widgets
+
+Widgets live in [`widgets/`](widgets/), one folder each, installed the same way
+(`cd widgets/<widget> && ./install.sh`).
+
+| Widget | Folder | What it does |
+| --- | --- | --- |
+| System Monitor (`sysmon`) | [`widgets/sysmon/`](widgets/sysmon/) | CPU, memory and disk use on the desktop or above every window, in the theme's colors. Four styles, resizable, movable, set up from the terminal. Toggle with Super + Ctrl + M. |
+
 ## Quick start
 
 From a terminal inside your Hyprland session (Super + Enter):
@@ -67,6 +76,9 @@ cd ~/Work/omarchy-apps/<app-folder>
    `numpad-mouse/` is the template to copy.
 3. Test `./install.sh` and `./uninstall.sh` on a machine without the app.
 4. Add a row to the table above.
+
+A widget follows the same steps inside `widgets/`, with `widgets/sysmon/` as
+the template, and gets a row in the Widgets table and in `widgets/README.md`.
 
 ## License
 
